@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Compare two 8 × 8 icons. Toggle pixels in the candidate, reveal the differences and set a budget for how many changed pixels the comparison can accept."
+    />
+    <title>Playwright visual testing demo with a changed-pixel budget | Wirebrain</title>
+    <link rel="stylesheet" href="demo.css" />
+    <script src="model.js"></script>
+    <link rel="canonical" href="https://onchainalpha.github.io/playwright-visual-testing/" />
+    <style>
+      body {
+        --accent: #86e9dc;
+      }
+      .controls {
+        flex-wrap: wrap;
+        gap: 14px;
+      }
+      button,
+      input[type="number"],
+      select {
+        font: inherit;
+        padding: 8px 13px;
+        border-radius: 6px;
+        border: 1px solid var(--line);
+        background: var(--surface);
+        color: var(--accent);
+      }
+      input[type="number"],
+      select {
+        height: 42px;
+        background: var(--bg);
+        color: inherit;
+        min-width: 0;
+        max-width: 100%;
+      }
+      input[type="number"] {
+        width: 118px;
+        cursor: text;
+      }
+      input[type="range"] {
+        width: 140px;
+      }
+      label {
+        font-size: 15px;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      textarea {
+        resize: vertical;
+        font: 15px/1.5 var(--mono);
+        padding: 12px;
+        width: 100%;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--bg);
+        color: inherit;
+        overflow-wrap: anywhere;
+        display: block;
+        margin: 10px 0;
+      }
+      .field {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin: 9px 0;
+        gap: 6px;
+      }
+      .step {
+        border-top: 1px solid var(--line);
+        padding: 12px 0;
+        overflow-wrap: anywhere;
+      }
+      .step p {
+        font-size: 15px;
+      }
+      .tag {
+        overflow-wrap: anywhere;
+      }
+      article h2 {
+        margin-bottom: 15px;
+      }
+      output {
+        font-size: 16px;
+      }
+      pre {
+        font: 15px/1.5 var(--mono);
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        margin: 10px 0;
+      }
+      .bar {
+        margin: 12px 0;
+      }
+      #result,
+      strong,
+      p {
+        overflow-wrap: anywhere;
+      }
+      @media (max-width: 500px) {
+        .controls label {
+          width: 100%;
+          justify-content: space-between;
+        }
+        .field {
+          flex-wrap: wrap;
+        }
+        .row {
+          flex-wrap: wrap;
+        }
+        select {
+          font-size: 14px;
+        }
+      }
+
+      button[disabled] {
+        opacity: 0.5;
+        cursor: default;
+      }
+      button:not(:disabled):hover {
+        border-color: var(--accent);
+      }
+      .grid {
+        margin-top: 22px;
+      }
+      article output {
+        order: 0;
+      }
+      article .row {
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .controls .row,
+      .actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      article .field {
+        flex-wrap: wrap;
+      }
+      article button,
+      .controls button {
+        font-size: 15px;
+        padding: 8px 12px;
+      }
+      article select {
+        max-width: 100%;
+      }
+      .actions {
+        margin: 14px 0;
+      }
+      .actions button {
+        background: var(--bg);
+      }
+      article input[type="range"] {
+        width: 100%;
+        min-width: 0;
+      }
+      input[type="text"] {
+        font: 16px var(--mono);
+        width: 100%;
+        height: 43px;
+        background: var(--bg);
+        color: inherit;
+        border: 1px solid var(--line);
+        border-radius: 7px;
+        cursor: text;
+        padding: 6px 10px;
+        margin: 6px 0 12px;
+      }
+      .field label {
+        min-width: 0;
+      }
+      .number {
+        color: var(--accent);
+        overflow-wrap: anywhere;
+      }
+      pre {
+        font-size: 14px;
+        border: 1px solid var(--line);
+        padding: 12px;
+        background: var(--bg);
+        border-radius: 7px;
+        color: var(--accent);
+      }
+      .math {
+        overflow-wrap: anywhere;
+      }
+      .pixels {
+        width: min(224px, 100%);
+        aspect-ratio: 1;
+        display: grid;
+        grid-template-columns: repeat(8, 1fr);
+        grid-template-rows: repeat(8, 1fr);
+        gap: 2px;
+        margin: 12px auto 18px;
+      }
+      .pixels > * {
+        min-width: 0;
+        min-height: 0;
+        border: 0;
+        border-radius: 3px;
+        padding: 0;
+        background: #293b46;
+      }
+      .pixels > .on {
+        background: var(--accent);
+      }
+      .pixels button.changed {
+        box-shadow: inset 0 0 0 3px var(--warm);
+      }
+      .pixels button:hover,
+      .pixels button:focus-visible {
+        outline: 2px solid white;
+        outline-offset: 0;
+        z-index: 1;
+      }
+      article label {
+        flex-wrap: nowrap;
+      }
+      article input {
+        flex-shrink: 0;
+      }
+    </style>
+  </head>
+  <body class="ai">
+    <main>
+      <header>
+        <a class="brand" href="https://wirebrain.onchainbureau.com/">
+          <svg
+            aria-hidden="true"
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 16 16"
+            width="32"
+            height="32"
+          >
+            <rect width="16" height="16" fill="#07090B" />
+            <path
+              fill="#F3F2ED"
+              d="M8,2L10.25,2C11.955,2 13,3.045 13,4.75L13,6.25L11.75,7.5L14,9L14,11.25C14,12.955 12.955,14 11.25,14L8,14ZM4.75,2L6,2L6,14L4.75,14C3.045,14 2,12.955 2,11.25L2,4.75C2,3.045 3.045,2 4.75,2Z"
+            />
+          </svg>
+          Wirebrain <span>by Onchain Bureau</span>
+        </a>
+        <span class="tag">Playwright / Demo</span>
+      </header>
+      <h1>How many pixels <em>can change?</em></h1>
+      <p class="lead">
+        Compare two 8 × 8 icons. Toggle pixels in the candidate, reveal the differences and set a
+        budget for how many changed pixels the comparison can accept.
+      </p>
+      <noscript>Turn on JavaScript to try the example.</noscript>
+      <div class="controls">
+        <label for="budget">Allowed changes</label
+        ><input id="budget" type="range" min="0" max="64" value="2" /><output
+          id="allowed"
+          for="budget"
+        ></output
+        ><button id="accept">Allow three</button><button id="identical">Match baseline</button
+        ><button id="reset">Reset</button>
+      </div>
+      <div class="grid">
+        <article>
+          <div class="row">
+            <h2>Reference icon</h2>
+            <span class="tag">Baseline</span>
+          </div>
+          <div
+            class="pixels"
+            id="base"
+            role="img"
+            aria-label="Reference icon of a small paper boat"
+          ></div>
+          <p>The reference stays fixed. Each square represents one logical pixel.</p>
+        </article>
+        <article>
+          <div class="row">
+            <h2>Candidate icon</h2>
+            <span class="tag" id="count"></span>
+          </div>
+          <div
+            id="candidate"
+            class="pixels"
+            data-testid="candidate"
+            role="group"
+            aria-label="Toggle candidate pixels"
+          ></div>
+          <label><input id="highlight" type="checkbox" checked />Outline changed pixels</label>
+        </article>
+      </div>
+      <p id="result" class="result" role="status"></p>
+      <p class="note">
+        This offline simulation compares binary cells exactly. An orange outline marks a difference.
+        Playwright screenshot assertions compare rendered image pixels, so their counts can differ
+        from this enlarged grid. No screenshots are captured here.
+      </p>
+    </main>
+    <footer>
+      <p>
+        Want the rest of the code?
+        <a href="mailto:info@onchainbureau.com?subject=GitHub%20%2F%20playwright-visual-testing"
+          >Email Onchain Bureau</a
+        >
+        or ask about joining <a href="https://t.me/web3bdhub">Web3 BD Hub</a> by referral.
+      </p>
+      <a href="https://wirebrain.onchainbureau.com/">Explore Wirebrain ↗</a>
+    </footer>
+    <script>
+      const get = (id) => document.getElementById(id);
+
+      const show = (id, text) => {
+        get(id).textContent = text;
+      };
+      let candidate = sample();
+      const buttons = baseline.map((pixel, i) => {
+        const base = document.createElement("span");
+        if (pixel) base.className = "on";
+        get("base").append(base);
+        const button = document.createElement("button");
+        button.onclick = () => {
+          candidate[i] = 1 - candidate[i];
+          draw();
+        };
+        get("candidate").append(button);
+        return button;
+      });
+      function draw() {
+        const budget = Number(get("budget").value),
+          result = compare(baseline, candidate, budget);
+        buttons.forEach((button, i) => {
+          const changed = result.changed.includes(i);
+          button.classList.toggle("on", Boolean(candidate[i]));
+          button.classList.toggle("changed", get("highlight").checked && changed);
+          button.setAttribute("aria-pressed", Boolean(candidate[i]));
+          button.setAttribute(
+            "aria-label",
+            "Row " +
+              (Math.floor(i / 8) + 1) +
+              ", column " +
+              ((i % 8) + 1) +
+              (changed ? ", different from baseline" : ", matches baseline"),
+          );
+        });
+        show("allowed", budget + " / 64");
+        show("count", result.changed.length + " changed");
+        show(
+          "result",
+          (result.pass ? "Pass" : "Fail") +
+            " · " +
+            result.changed.length +
+            " of 64 pixels changed (" +
+            (100 * result.ratio).toFixed(1) +
+            "%). The budget allows " +
+            budget +
+            ".",
+        );
+      }
+      get("budget").oninput = get("highlight").onchange = draw;
+      get("accept").onclick = () => {
+        get("budget").value = 3;
+        draw();
+      };
+      get("identical").onclick = () => {
+        candidate = [...baseline];
+        draw();
+      };
+      get("reset").onclick = () => {
+        candidate = sample();
+        get("budget").value = 2;
+        get("highlight").checked = true;
+        draw();
+      };
+      draw();
+    </script>
+  </body>
+</html>
